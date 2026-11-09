@@ -267,6 +267,204 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets('keeps the cover through initial seek on ${platform.name}', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = platform;
+      final controller = FlutterYouTubePlayerController(
+        initialVideoId: 'r9UYbCxus3s',
+        initialPosition: const Duration(seconds: 30),
+        autoPlay: true,
+      );
+      const channel = MethodChannel('flutter_youtube_player/player_187');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async => null);
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(channel, null);
+        controller.dispose();
+        debugDefaultTargetPlatformOverride = null;
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SizedBox(
+            width: 400,
+            height: 225,
+            child: FlutterYouTubePlayer(controller: controller),
+          ),
+        ),
+      );
+      if (platform == TargetPlatform.android) {
+        tester
+            .widget<AndroidView>(find.byType(AndroidView))
+            .onPlatformViewCreated!(187);
+      } else {
+        tester.widget<UiKitView>(find.byType(UiKitView)).onPlatformViewCreated!(
+          187,
+        );
+      }
+      await tester.pump(const Duration(milliseconds: 120));
+      final cover = find.byKey(const ValueKey('player-cover'));
+      final loading = find.byKey(const ValueKey('player-loading'));
+
+      Future<void> event(Map<String, Object> payload) async {
+        await messenger.handlePlatformMessage(
+          channel.name,
+          const StandardMethodCodec().encodeMethodCall(
+            MethodCall('event', payload),
+          ),
+          (_) {},
+        );
+        await tester.pump();
+      }
+
+      Future<void> progress(double position) =>
+          event({'type': 'progress', 'position': position, 'duration': 120});
+
+      await event({'type': 'ready'});
+      await event({'type': 'state', 'value': 3});
+      await event({'type': 'state', 'value': -1, 'hideInitialOverlay': true});
+      expect(cover, findsOneWidget);
+      expect(loading, findsOneWidget);
+
+      await event({'type': 'state', 'value': 1});
+      expect(cover, findsOneWidget);
+      // Starting from zero and then jumping to the target is not playback.
+      await progress(0);
+      await progress(0.25);
+      await progress(29);
+      await progress(29);
+      expect(cover, findsOneWidget);
+
+      // Buffering resets the progress sample used to confirm playback.
+      await event({'type': 'state', 'value': 3});
+      await progress(29.1);
+      await event({'type': 'state', 'value': 1});
+      await progress(29.25);
+      expect(cover, findsOneWidget);
+      await progress(29.5);
+      expect(cover, findsNothing);
+      expect(loading, findsNothing);
+      await event({'type': 'state', 'value': 3});
+      expect(cover, findsNothing);
+
+      // A new load of the same video must also wait for its new start time.
+      await controller.load(
+        controller.value.videoId,
+        initialPosition: const Duration(seconds: 60),
+      );
+      await tester.pump();
+      expect(cover, findsOneWidget);
+      await event({'type': 'state', 'value': 1});
+      await progress(29.5);
+      await progress(29.75);
+      expect(cover, findsOneWidget);
+      await progress(60);
+      expect(cover, findsOneWidget);
+      await progress(60.25);
+      expect(cover, findsNothing);
+
+      // A user seek before confirmation supersedes the original target.
+      await controller.load(
+        controller.value.videoId,
+        initialPosition: const Duration(seconds: 90),
+      );
+      await controller.seekTo(const Duration(seconds: 10));
+      await event({'type': 'state', 'value': 1});
+      await progress(10);
+      expect(cover, findsOneWidget);
+      await progress(10.25);
+      expect(cover, findsNothing);
+
+      controller.reinitialize(initialPosition: const Duration(seconds: 90));
+      await tester.pump();
+      expect(cover, findsOneWidget);
+      // Reconnect the recreated platform view to the test channel.
+      if (platform == TargetPlatform.android) {
+        tester
+            .widget<AndroidView>(find.byType(AndroidView))
+            .onPlatformViewCreated!(187);
+      } else {
+        tester.widget<UiKitView>(find.byType(UiKitView)).onPlatformViewCreated!(
+          187,
+        );
+      }
+      await event({'type': 'state', 'value': 1});
+      await progress(90);
+      expect(cover, findsOneWidget);
+      await progress(90.25);
+      expect(cover, findsNothing);
+
+      // reload restarts at zero and must discard the old nonzero target.
+      await controller.load(
+        controller.value.videoId,
+        initialPosition: const Duration(seconds: 90),
+      );
+      await controller.reload();
+      await event({'type': 'state', 'value': 1});
+      await progress(0.25);
+      expect(cover, findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
+
+  for (final terminalEvent in <Map<String, Object>>[
+    {'type': 'autoplayBlocked'},
+    {'type': 'youtubeError', 'code': 150},
+    {'type': 'loadError', 'message': 'Unable to load video'},
+    {'type': 'state', 'value': 0},
+  ]) {
+    testWidgets('uncovers a nonzero start on $terminalEvent', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final controller = FlutterYouTubePlayerController(
+        initialVideoId: 'r9UYbCxus3s',
+        initialPosition: const Duration(seconds: 30),
+        autoPlay: true,
+      );
+      const channel = MethodChannel('flutter_youtube_player/player_188');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async => null);
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(channel, null);
+        controller.dispose();
+        debugDefaultTargetPlatformOverride = null;
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SizedBox(
+            width: 400,
+            height: 225,
+            child: FlutterYouTubePlayer(controller: controller),
+          ),
+        ),
+      );
+      tester
+          .widget<AndroidView>(find.byType(AndroidView))
+          .onPlatformViewCreated!(188);
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(find.byKey(const ValueKey('player-cover')), findsOneWidget);
+
+      await messenger.handlePlatformMessage(
+        channel.name,
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall('event', terminalEvent),
+        ),
+        (_) {},
+      );
+      await tester.pump();
+      expect(find.byKey(const ValueKey('player-cover')), findsNothing);
+      expect(find.byKey(const ValueKey('player-loading')), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
+
   testWidgets('shows a 56px play-pause button matching player state', (
     tester,
   ) async {

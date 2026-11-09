@@ -184,6 +184,7 @@ class FlutterYouTubePlayerController extends ValueNotifier<YouTubePlayerValue> {
       );
     }
     _validatePosition(initialPosition, 'initialPosition');
+    _resetInitialPlayback(initialPosition);
     _wantsToPlay = autoPlay;
     _wantsMuted = muted;
   }
@@ -215,6 +216,9 @@ class FlutterYouTubePlayerController extends ValueNotifier<YouTubePlayerValue> {
   int _viewGeneration = 0;
   // 原生播放器检测到 3 -> -1 时，要求 Flutter 立即移除自定义遮罩。
   bool _nativeInitialOverlayDismissed = false;
+  Duration _initialPlaybackPosition = Duration.zero;
+  Duration? _initialPlaybackProgress;
+  bool _initialPlaybackConfirmed = false;
   bool _disposed = false;
 
   static final RegExp _videoIdPattern = RegExp(r'^[A-Za-z0-9_-]{11}$');
@@ -323,6 +327,7 @@ class FlutterYouTubePlayerController extends ValueNotifier<YouTubePlayerValue> {
       );
     }
     _validatePosition(initialPosition, 'initialPosition');
+    _resetInitialPlayback(initialPosition);
     _wantsToPlay = autoplay;
     _nativeInitialOverlayDismissed = false;
     value = value.copyWith(
@@ -359,6 +364,7 @@ class FlutterYouTubePlayerController extends ValueNotifier<YouTubePlayerValue> {
   }
 
   Future<void> reload() {
+    _resetInitialPlayback(Duration.zero);
     _wantsToPlay = true;
     return _invoke('reload');
   }
@@ -487,6 +493,7 @@ class FlutterYouTubePlayerController extends ValueNotifier<YouTubePlayerValue> {
     _attachedViewId = null;
     _isChannelActivating = false;
     _nativeInitialOverlayDismissed = false;
+    _resetInitialPlayback(initialPosition ?? value.position);
     _viewGeneration++;
     value = value.copyWith(
       isReady: false,
@@ -505,7 +512,36 @@ class FlutterYouTubePlayerController extends ValueNotifier<YouTubePlayerValue> {
 
   Future<void> seekTo(Duration position) {
     _validatePosition(position, 'position');
+    if (_isInitialPlaybackPending) _resetInitialPlayback(position);
     return _invoke('seekTo', <String, Object>{'seconds': _seconds(position)});
+  }
+
+  bool get _isInitialPlaybackPending =>
+      _initialPlaybackPosition > Duration.zero && !_initialPlaybackConfirmed;
+
+  void _resetInitialPlayback(Duration position) {
+    _initialPlaybackPosition = position;
+    _initialPlaybackProgress = null;
+    _initialPlaybackConfirmed = false;
+  }
+
+  void _confirmInitialPlayback(Duration position, Duration duration) {
+    if (!_isInitialPlaybackPending) return;
+    // IFrame 没有首帧回调。仅使用真实 progress 事件，避免把构造器中预设的
+    // position 或 seek 跳变当成已出画面；允许关键帧定位带来少量时间偏差。
+    final target =
+        duration > Duration.zero && duration < _initialPlaybackPosition
+        ? duration
+        : _initialPlaybackPosition;
+    if (!value.isPlaying || position < target - const Duration(seconds: 2)) {
+      _initialPlaybackProgress = null;
+      return;
+    }
+    final previous = _initialPlaybackProgress;
+    _initialPlaybackProgress = position;
+    if (previous != null && position > previous) {
+      _initialPlaybackConfirmed = true;
+    }
   }
 
   Future<void> _invoke(String method, [Map<String, Object>? arguments]) {
@@ -535,6 +571,9 @@ class FlutterYouTubePlayerController extends ValueNotifier<YouTubePlayerValue> {
         );
       case 'state':
         final code = (event['value'] as num?)?.toInt() ?? -999;
+        if (code != YouTubePlayerState.playing.code) {
+          _initialPlaybackProgress = null;
+        }
         if (event['isSnapshot'] != true && event['isHandoverPending'] != true) {
           _playbackStateEventRevision++;
         }
@@ -546,9 +585,14 @@ class FlutterYouTubePlayerController extends ValueNotifier<YouTubePlayerValue> {
           isAutoplayBlocked: code == 1 ? false : null,
         );
       case 'progress':
+        final position = _durationFromSeconds(event['position']);
+        final duration = event['duration'] == null
+            ? value.duration
+            : _durationFromSeconds(event['duration']);
+        _confirmInitialPlayback(position, duration);
         value = value.copyWith(
-          position: _durationFromSeconds(event['position']),
-          duration: _durationFromSeconds(event['duration']),
+          position: position,
+          duration: duration,
           loadedFraction: _fraction(event['loadedFraction']),
         );
       case 'loading':
@@ -879,7 +923,13 @@ class _FlutterYouTubePlayerState extends State<FlutterYouTubePlayer>
     // 出错或自动播放被拦截时移除遮罩，露出原生播放器自身的提示画面。
     if (value.hasError ||
         value.isAutoplayBlocked ||
-        _hasExitedBufferingToUnstarted ||
+        value.state == YouTubePlayerState.ended) {
+      return false;
+    }
+    // 非零位置起播时，playing 或 3 -> -1 都不能证明目标位置已稳定播放。
+    // Flutter 封面继续遮住原生黑色背景，直到目标附近的播放进度开始推进。
+    if (widget.controller._isInitialPlaybackPending) return true;
+    if (_hasExitedBufferingToUnstarted ||
         widget.controller._nativeInitialOverlayDismissed) {
       return false;
     }

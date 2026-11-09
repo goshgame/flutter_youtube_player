@@ -90,6 +90,11 @@ channel activates the requested video before queued commands are replayed.
 Before playback starts, the player automatically displays YouTube's high
 resolution thumbnail derived from the current video ID. Other thumbnail sizes
 are available through `ThumbnailSet(videoId)`.
+When starting at a nonzero `initialPosition`, the thumbnail stays visible until
+successive playback progress events advance near the requested position. This
+reduces black flashes during the initial seek; the IFrame API does not expose
+a first-frame-rendered event. Errors and blocked autoplay still uncover the
+embedded player's own prompts.
 
 By default, the player displays a centered play/pause button that follows the
 IFrame player state. The play button remains visible while paused; the pause
