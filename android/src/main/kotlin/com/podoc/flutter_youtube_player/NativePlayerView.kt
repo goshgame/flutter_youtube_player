@@ -27,6 +27,8 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -45,6 +47,40 @@ internal class NativePlayerView(
     private const val TAG = "FlutterYoutubePlayer"
     private const val RESUME_PLAY_RETRY_INTERVAL_MS = 400L
     private const val MAXIMUM_RESUME_PLAY_ATTEMPTS = 8
+    private val hidePlayerOverlaysScript = """
+      (function () {
+        if (window === window.top ||
+            location.origin !== 'https://www.youtube.com' ||
+            location.pathname.indexOf('/embed/') !== 0) return;
+
+        function installStyles() {
+          var style = document.createElement('style');
+          // Match the embedded mobile controls and the legacy player controls.
+          style.textContent = [
+            '#player-controls embedded-player-video-details',
+            '#player-controls .action-menu-engagement-buttons-wrapper',
+            '#player-controls .watch-on-youtube-button-wrapper',
+            '#player-controls .fullscreen-watch-next-entrypoint-wrapper',
+            '.ytp-title',
+            '.ytp-title-channel',
+            '.ytp-title-expanded-overlay',
+            '.ytp-share-button',
+            '.ytp-watch-later-button',
+            '.ytp-impression-link',
+            '.ytp-watch-on-youtube-button',
+            '.ytp-more-videos-button',
+            '.ytp-youtube-button'
+          ].join(', ') + ' { display: none !important; }';
+          (document.head || document.documentElement).appendChild(style);
+        }
+
+        if (document.documentElement) {
+          installStyles();
+        } else {
+          document.addEventListener('DOMContentLoaded', installStyles, { once: true });
+        }
+      })();
+    """.trimIndent()
     private val videoIdPattern = Pattern.compile("[A-Za-z0-9_-]{11}")
     @Volatile private var cachedTemplate: String? = null
   }
@@ -393,6 +429,13 @@ internal class NativePlayerView(
     setLayerType(View.LAYER_TYPE_HARDWARE, null)
     addJavascriptInterface(Bridge(), "YouTubeAndroid")
     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+    if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+      WebViewCompat.addDocumentStartJavaScript(
+        this,
+        hidePlayerOverlaysScript,
+        setOf("https://www.youtube.com"),
+      )
+    }
     webViewClient = PlayerWebViewClient()
     webChromeClient = PlayerChromeClient()
   }

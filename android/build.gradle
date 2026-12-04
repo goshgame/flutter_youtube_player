@@ -24,6 +24,10 @@ allprojects {
 apply plugin: "com.android.library"
 apply plugin: "kotlin-android"
 
+dependencies {
+    implementation("androidx.webkit:webkit:1.12.1")
+}
+
 android {
     namespace = "com.podoc.flutter_youtube_player"
 

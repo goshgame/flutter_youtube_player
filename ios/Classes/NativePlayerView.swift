@@ -13,6 +13,40 @@ final class NativePlayerView: NSObject,
     pattern: "^[A-Za-z0-9_-]{11}$"
   )
   private static var cachedTemplate: String?
+  private static let hidePlayerOverlaysScript = #"""
+    (function () {
+      if (window === window.top ||
+          location.origin !== 'https://www.youtube.com' ||
+          location.pathname.indexOf('/embed/') !== 0) return;
+
+      function installStyles() {
+        var style = document.createElement('style');
+        // Match the embedded mobile controls and the legacy player controls.
+        style.textContent = [
+          '#player-controls embedded-player-video-details',
+          '#player-controls .action-menu-engagement-buttons-wrapper',
+          '#player-controls .watch-on-youtube-button-wrapper',
+          '#player-controls .fullscreen-watch-next-entrypoint-wrapper',
+          '.ytp-title',
+          '.ytp-title-channel',
+          '.ytp-title-expanded-overlay',
+          '.ytp-share-button',
+          '.ytp-watch-later-button',
+          '.ytp-impression-link',
+          '.ytp-watch-on-youtube-button',
+          '.ytp-more-videos-button',
+          '.ytp-youtube-button'
+        ].join(', ') + ' { display: none !important; }';
+        (document.head || document.documentElement).appendChild(style);
+      }
+
+      if (document.documentElement) {
+        installStyles();
+      } else {
+        document.addEventListener('DOMContentLoaded', installStyles, { once: true });
+      }
+    })();
+    """#
   private static let pictureInPictureBridge = #"""
     (function () {
       if (window.parent === window || window.location.hostname !== 'www.youtube.com') return;
@@ -214,6 +248,11 @@ final class NativePlayerView: NSObject,
     if #available(iOS 15.4, *) {
       configuration.preferences.isElementFullscreenEnabled = true
     }
+    configuration.userContentController.addUserScript(WKUserScript(
+      source: Self.hidePlayerOverlaysScript,
+      injectionTime: .atDocumentStart,
+      forMainFrameOnly: false
+    ))
     configuration.userContentController.addUserScript(WKUserScript(
       source: Self.pictureInPictureBridge,
       injectionTime: .atDocumentEnd,
