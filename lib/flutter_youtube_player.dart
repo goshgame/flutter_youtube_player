@@ -728,7 +728,7 @@ class FlutterYouTubePlayer extends StatefulWidget {
   const FlutterYouTubePlayer({
     required this.controller,
     this.backgroundColor = Colors.black,
-    this.showPlayPauseButton = true,
+    this.showPlayPauseButton = false,
     this.continuePlaybackOnRouteExit = false,
     this.embeddingDisabledOverlay,
     this.gestureRecognizers = const <Factory<OneSequenceGestureRecognizer>>{},
@@ -740,7 +740,7 @@ class FlutterYouTubePlayer extends StatefulWidget {
 
   /// 是否在播放器中央显示跟随 YouTube 状态切换的播放/暂停按钮。
   ///
-  /// 默认为 `true`；使用自定义播放控件时可设为 `false`。
+  /// 默认为 `false`；需要显示插件自带播放控件时设为 `true`。
   final bool showPlayPauseButton;
 
   /// 退出当前路由时保留原生播放，只遮住视频画面以减轻转场绘制。

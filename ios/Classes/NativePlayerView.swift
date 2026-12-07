@@ -35,6 +35,10 @@ final class NativePlayerView: NSObject,
           '.ytp-impression-link',
           '.ytp-watch-on-youtube-button',
           '.ytp-more-videos-button',
+          '.ytp-large-play-button',
+          '.ytp-play-button',
+          '.ytmCuedOverlayPlayButton',
+          '.player-control-play-pause-icon',
           '.ytp-youtube-button'
         ].join(', ') + ' { display: none !important; }';
         (document.head || document.documentElement).appendChild(style);

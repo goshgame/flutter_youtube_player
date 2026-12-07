@@ -22,7 +22,6 @@ AspectRatio(
   aspectRatio: 16 / 9,
   child: FlutterYouTubePlayer(
     controller: controller,
-    showPlayPauseButton: true,
   ),
 );
 
@@ -96,10 +95,8 @@ reduces black flashes during the initial seek; the IFrame API does not expose
 a first-frame-rendered event. Errors and blocked autoplay still uncover the
 embedded player's own prompts.
 
-By default, the player displays a centered play/pause button that follows the
-IFrame player state. The play button remains visible while paused; the pause
-button hides four seconds after playback starts. Set
-`showPlayPauseButton: false` when providing a custom playback control surface.
+The plugin's centered play/pause button is hidden by default. Set
+`showPlayPauseButton: true` to display it.
 
 Listen to the controller for ready, playback, buffer, loading, autoplay and
 error state changes. The value also exposes the video title, author, playback

@@ -486,7 +486,10 @@ void main() {
         home: SizedBox(
           width: 400,
           height: 225,
-          child: FlutterYouTubePlayer(controller: controller),
+          child: FlutterYouTubePlayer(
+            controller: controller,
+            showPlayPauseButton: true,
+          ),
         ),
       ),
     );
@@ -550,7 +553,7 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('can hide the built-in play-pause button', (tester) async {
+  testWidgets('hides the built-in play-pause button by default', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     final controller = FlutterYouTubePlayerController(
       initialVideoId: 'r9UYbCxus3s',
@@ -564,15 +567,17 @@ void main() {
         home: SizedBox(
           width: 400,
           height: 225,
-          child: FlutterYouTubePlayer(
-            controller: controller,
-            showPlayPauseButton: false,
-          ),
+          child: FlutterYouTubePlayer(controller: controller),
         ),
       ),
     );
 
-    expect(find.byKey(const ValueKey('player-play-pause')), findsNothing);
+    final button = find.byKey(const ValueKey('player-play-pause'));
+    expect(button, findsNothing);
+
+    controller.value = controller.value.copyWith(state: YouTubePlayerState.paused);
+    await tester.pump();
+    expect(button, findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
